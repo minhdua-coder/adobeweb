@@ -536,6 +536,9 @@ async function downloadPdf() {
   }
   if (exporting) return;
   exporting = true;
+  const label = loading.querySelector('span:last-child');
+  const prevLabel = label?.textContent;
+  if (label) label.textContent = 'Preparing PDF…';
   loading.hidden = false;
   try {
     const { exportPdf } = await import('./exportPdf.js');
@@ -560,6 +563,7 @@ async function downloadPdf() {
   } finally {
     exporting = false;
     loading.hidden = true;
+    if (label) label.textContent = prevLabel;
   }
 }
 
