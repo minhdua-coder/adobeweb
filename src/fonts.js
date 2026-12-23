@@ -1,11 +1,14 @@
 // Fonts used by the text tool. The same TTF files are shown on screen (@font-face)
 // and embedded in the downloaded PDF, so the text looks the same in both.
-// All three families cover Vietnamese.
+// Every family here covers Vietnamese (checked glyph by glyph).
 
 export const FONT_FAMILIES = [
   { key: 'sans', label: 'Roboto', file: 'Roboto', css: 'PDFS Sans', fallback: 'Arial, sans-serif' },
   { key: 'serif', label: 'Noto Serif', file: 'NotoSerif', css: 'PDFS Serif', fallback: 'Georgia, serif' },
   { key: 'mono', label: 'Roboto Mono', file: 'RobotoMono', css: 'PDFS Mono', fallback: 'monospace' },
+  // Handwriting
+  { key: 'script', label: 'Charm (handwriting)', file: 'Charm', css: 'PDFS Script', fallback: 'cursive', weights: [400, 700] },
+  { key: 'hand', label: 'Mali (handwriting)', file: 'Mali', css: 'PDFS Hand', fallback: 'cursive' },
 ];
 
 export const FONT_WEIGHTS = [
@@ -26,16 +29,32 @@ export function cssFamily(key) {
   return `'${f.css}', ${f.fallback}`;
 }
 
+const ALL_WEIGHTS = [300, 400, 500, 700];
+const weightsOf = (f) => f.weights || ALL_WEIGHTS;
+
+// Nearest weight the family has (a missing Light falls back to Regular), the same
+// choice the browser makes on screen, so the PDF matches what is shown.
+export function resolveWeight(key, weight) {
+  const ws = weightsOf(familyOf(key));
+  const want = Number(weight) || 400;
+  if (ws.includes(want)) return want;
+  // CSS font matching rules
+  if (want >= 400 && want <= 500) {
+    return ws.find((w) => w >= want && w <= 500) ?? ws.filter((w) => w < want).at(-1) ?? ws.find((w) => w > 500);
+  }
+  if (want < 400) return ws.filter((w) => w <= want).at(-1) ?? ws[0];
+  return ws.find((w) => w >= want) ?? ws.at(-1);
+}
+
 export function fontUrl(key, weight) {
-  const w = FONT_WEIGHTS.some((x) => x.value === weight) ? weight : 400;
-  return `${base}fonts/${familyOf(key).file}-${w}.ttf`;
+  return `${base}fonts/${familyOf(key).file}-${resolveWeight(key, weight)}.ttf`;
 }
 
 export function installFontFaces() {
   const css = FONT_FAMILIES.flatMap((f) =>
-    FONT_WEIGHTS.map(
+    weightsOf(f).map(
       (w) =>
-        `@font-face{font-family:'${f.css}';font-style:normal;font-weight:${w.value};font-display:swap;src:url('${fontUrl(f.key, w.value)}') format('truetype');}`,
+        `@font-face{font-family:'${f.css}';font-style:normal;font-weight:${w};font-display:swap;src:url('${fontUrl(f.key, w)}') format('truetype');}`,
     ),
   ).join('\n');
   const style = document.createElement('style');

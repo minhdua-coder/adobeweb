@@ -27,7 +27,7 @@ npm run build    # output in dist/, served under /adobeweb/
 - Tabs All tools / Edit / Convert / E-Sign switch the left panel
 - **Rectangle** tool on the rail: drag to draw, click a shape for fill, line color and width
 - **Add text box** tool on the rail (or Edit > Text): click a page and type. The format bar above the box sets
-  font (Roboto, Noto Serif, Roboto Mono), weight (Light, Regular, Medium, Bold), size with A− / A+,
+  font (Roboto, Noto Serif, Roboto Mono, and handwriting fonts Charm and Mali), weight (Light, Regular, Medium, Bold), size with A− / A+,
   color, letter spacing (pt) and line spacing (× size). Drag the blue dot to move a box; empty boxes are removed.
 - **Saved in the browser**: the open PDF (IndexedDB) and all rectangles and text (localStorage) come back after
   a reload or a later visit. Closing the file (X or Home) forgets it.
