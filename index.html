@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>PDF Studio</title>
+  </head>
+  <body>
+    <div class="app" id="app">
+      <!-- Row 1: app bar -->
+      <header class="appbar">
+        <div class="appbar-left">
+          <button class="ab-btn" data-tool="Menu" title="Menu"><i data-icon="menu"></i><span>Menu</span></button>
+          <button class="ab-btn icon-only" id="homeBtn" title="Home"><i data-icon="home"></i></button>
+          <div class="doc-tab" id="docTab">
+            <i data-icon="star" class="doc-tab-star"></i>
+            <span class="doc-tab-name" id="docTabName">Welcome to PDF Studio</span>
+            <button class="doc-tab-close" id="closeDocBtn" title="Close"><i data-icon="close"></i></button>
+          </div>
+          <button class="create-btn" data-tool="Create"><i data-icon="plus"></i><span>Create</span></button>
+        </div>
+        <div class="appbar-right">
+          <button class="ab-btn icon-only" data-tool="Help" title="Help"><i data-icon="help"></i></button>
+          <button class="ab-btn icon-only" data-tool="Notifications" title="Notifications"><i data-icon="bell"></i></button>
+          <button class="ab-btn icon-only" data-tool="Apps" title="Apps"><i data-icon="apps"></i></button>
+          <button class="signin-btn" data-tool="Sign in">Sign in</button>
+        </div>
+      </header>
+
+      <!-- Row 2: tool tabs + quick actions -->
+      <nav class="toolbar">
+        <div class="tabs" role="tablist" id="tabs">
+          <button class="tab" role="tab" data-tab="all">All tools</button>
+          <button class="tab active" role="tab" data-tab="edit">Edit</button>
+          <button class="tab" role="tab" data-tab="convert">Convert</button>
+          <button class="tab" role="tab" data-tab="esign">E-Sign</button>
+        </div>
+        <div class="toolbar-right">
+          <label class="find-box">
+            <input type="search" id="findInput" placeholder="Find text or tools" />
+            <i data-icon="search"></i>
+          </label>
+          <span class="tb-sep"></span>
+          <button class="ab-btn icon-only" data-tool="Read out loud" title="Read out loud"><i data-icon="headphones"></i></button>
+          <span class="tb-sep"></span>
+          <button class="ab-btn icon-only" data-tool="Save" title="Save"><i data-icon="save"></i></button>
+          <button class="ab-btn icon-only" id="openBtnTop" title="Open a PDF"><i data-icon="upload"></i></button>
+          <button class="ab-btn icon-only" data-tool="Print" title="Print"><i data-icon="print"></i></button>
+        </div>
+      </nav>
+
+      <div class="workspace">
+        <!-- Left side panel -->
+        <aside class="side-panel" id="sidePanel">
+          <div class="side-head">
+            <h2 id="panelTitle">Edit</h2>
+            <div class="side-head-actions">
+              <button class="ab-btn icon-only" data-tool="Panel settings" title="Settings"><i data-icon="gear"></i></button>
+              <button class="ab-btn icon-only" id="closePanelBtn" title="Close panel"><i data-icon="close"></i></button>
+            </div>
+          </div>
+          <div class="side-body" id="panelBody"></div>
+          <div class="side-foot">
+            <p id="panelFootText">Edit text, images, pages, and more.</p>
+            <button class="pill-btn" data-tool="Upgrade">Try it free</button>
+          </div>
+        </aside>
+
+        <!-- Vertical tool rail -->
+        <div class="rail-wrap">
+          <div class="rail" id="rail">
+            <span class="rail-grip"></span>
+            <button class="rail-btn active" data-rail="Select" title="Select"><i data-icon="select"></i></button>
+            <button class="rail-btn" data-rail="Add a comment" title="Add a comment"><i data-icon="comment"></i></button>
+            <button class="rail-btn" data-rail="Highlight text" title="Highlight text"><i data-icon="highlight"></i></button>
+            <button class="rail-btn" data-rail="Draw" title="Draw"><i data-icon="draw"></i></button>
+            <button class="rail-btn" data-rail="Add text box" title="Add text box"><i data-icon="textbox"></i></button>
+            <button class="rail-btn" data-rail="Fill and sign" title="Fill and sign"><i data-icon="sign"></i></button>
+          </div>
+        </div>
+
+        <!-- Document area -->
+        <main class="doc-area" id="docArea">
+          <div class="viewer" id="viewer"></div>
+
+          <div class="empty-state" id="emptyState">
+            <div class="drop-card" id="dropCard">
+              <div class="drop-icon"><i data-icon="file"></i></div>
+              <h1>Open a PDF to get started</h1>
+              <p>Drag and drop a PDF file here, or choose one from your computer.</p>
+              <button class="primary-btn" id="openBtn"><i data-icon="openFile"></i><span>Select a file</span></button>
+              <p class="hint">Your file is opened in the browser only. Nothing is uploaded.</p>
+            </div>
+          </div>
+
+          <div class="drop-overlay" id="dropOverlay"><div>Drop the PDF to open it</div></div>
+          <div class="loading" id="loading" hidden><span class="spinner"></span><span>Opening…</span></div>
+
+          <!-- Bottom status bar -->
+          <footer class="statusbar" id="statusbar">
+            <span id="pageSize">–</span>
+            <div class="page-nav">
+              <button class="ab-btn icon-only sm" id="prevPage" title="Previous page"><i data-icon="chevronUp"></i></button>
+              <input id="pageInput" type="text" inputmode="numeric" value="0" />
+              <span>/ <span id="pageCount">0</span></span>
+              <button class="ab-btn icon-only sm" id="nextPage" title="Next page"><i data-icon="chevronDown"></i></button>
+            </div>
+            <div class="zoom">
+              <button class="ab-btn icon-only sm" id="zoomOut" title="Zoom out"><i data-icon="zoomOut"></i></button>
+              <select id="zoomSelect" title="Zoom">
+                <option value="fit">Fit width</option>
+                <option value="0.5">50%</option>
+                <option value="0.75">75%</option>
+                <option value="1">100%</option>
+                <option value="1.25">125%</option>
+                <option value="1.5">150%</option>
+                <option value="2">200%</option>
+                <option value="3">300%</option>
+              </select>
+              <button class="ab-btn icon-only sm" id="zoomIn" title="Zoom in"><i data-icon="zoomIn"></i></button>
+            </div>
+          </footer>
+        </main>
+      </div>
+
+      <input type="file" id="fileInput" accept="application/pdf,.pdf" hidden />
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
