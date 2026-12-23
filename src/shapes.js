@@ -11,7 +11,7 @@ const LINE_WIDTHS = [1, 2, 4, 6];
 
 const DEFAULT_STYLE = { fill: 'none', stroke: '#e34850', strokeWidth: 2 };
 
-export function createShapes() {
+export function createShapes({ onChange = () => {} } = {}) {
   const layers = new Map(); // pageNum -> { svg, viewport }
   const shapes = new Map(); // pageNum -> shape[]
   let tool = 'Select';
@@ -142,6 +142,7 @@ export function createShapes() {
     lastStyle = { fill: s.fill, stroke: s.stroke, strokeWidth: s.strokeWidth };
     renderLayer(selected.page);
     syncPopover();
+    onChange();
   }
 
   function deleteSelected() {
@@ -153,6 +154,7 @@ export function createShapes() {
     selected = null;
     closePopover();
     renderLayer(page);
+    onChange();
   }
 
   /* ---------- Rendering ---------- */
@@ -291,6 +293,7 @@ export function createShapes() {
       select(page, shape.id);
       renderLayer(page);
       openPopover(e.clientX, e.clientY);
+      onChange();
     };
     svg.addEventListener('pointerup', (e) => finish(e, false));
     svg.addEventListener('pointercancel', (e) => finish(e, true));
@@ -330,6 +333,33 @@ export function createShapes() {
     setTool(name) {
       tool = name;
       document.body.classList.toggle('tool-rectangle', name === 'Rectangle');
+    },
+    serialize() {
+      const out = {};
+      for (const [page, arr] of shapes) {
+        if (arr.length) out[page] = arr.map((s) => ({ ...s }));
+      }
+      return out;
+    },
+    load(data) {
+      shapes.clear();
+      nextId = 1;
+      if (!data || typeof data !== 'object') return;
+      const color = (c) => (c === 'none' || /^#[0-9a-f]{6}$/i.test(c) ? c : 'none');
+      for (const [page, arr] of Object.entries(data)) {
+        if (!Array.isArray(arr)) continue;
+        const clean = arr
+          .map((s) => ({
+            x: Number(s.x), y: Number(s.y), w: Number(s.w), h: Number(s.h),
+            fill: color(s.fill), stroke: color(s.stroke), strokeWidth: Number(s.strokeWidth) || 1,
+          }))
+          .filter((s) => [s.x, s.y, s.w, s.h].every(Number.isFinite) && s.w > 0 && s.h > 0)
+          .map((s) => ({ id: nextId++, ...s }));
+        shapes.set(Number(page), clean);
+      }
+    },
+    deselect() {
+      select(null, null);
     },
     clear() {
       layers.clear();

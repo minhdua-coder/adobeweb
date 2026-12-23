@@ -4,6 +4,9 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { icons } from './icons.js';
 import { panels } from './panels.js';
 import { createShapes } from './shapes.js';
+import { createTexts } from './texts.js';
+import { installFontFaces, fetchFont } from './fonts.js';
+import * as store from './store.js';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -23,7 +26,8 @@ const pageSizeEl = $('#pageSize');
 const zoomSelect = $('#zoomSelect');
 const docTabName = $('#docTabName');
 
-const shapes = createShapes();
+const shapes = createShapes({ onChange: persistAnnots });
+const texts = createTexts({ onChange: persistAnnots, onSelect: () => shapes.deselect() });
 
 const DEFAULT_TITLE = 'Welcome to PDF Studio';
 const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
@@ -36,7 +40,28 @@ const state = {
   scale: 1,
   observer: null,
   currentPage: 0,
+  bytes: null, // original PDF bytes (pdf.js gets a copy)
+  docId: null,
+  fileName: '',
 };
+
+/* ---------------- Saving in the browser ---------------- */
+let storageWarned = false;
+function warnStorage(err) {
+  console.warn('Could not save in this browser', err);
+  if (storageWarned) return;
+  storageWarned = true;
+  toast('Could not save changes in this browser');
+}
+
+function persistAnnots() {
+  if (!state.docId) return;
+  try {
+    store.saveAnnots(state.docId, { shapes: shapes.serialize(), texts: texts.serialize() });
+  } catch (err) {
+    warnStorage(err);
+  }
+}
 
 /* ---------------- Icons ---------------- */
 function paintIcons(root = document) {
@@ -127,12 +152,33 @@ async function openFile(file) {
   await openPdf(data, file.name);
 }
 
-async function openPdf(data, name) {
+const newDocId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+// restore: { docId } when reopening the PDF saved in this browser
+async function openPdf(data, name, restore = null) {
   await closeDocument();
   loading.hidden = false;
+  const docId = restore?.docId || newDocId();
   try {
-    state.loadingTask = pdfjsLib.getDocument({ data });
+    // pdf.js may take over the buffer it is given, so it gets its own copy.
+    state.loadingTask = pdfjsLib.getDocument({ data: data.slice() });
     state.pdf = await state.loadingTask.promise;
+    state.bytes = data;
+    state.docId = docId;
+    state.fileName = name;
+    const saved = restore ? store.loadAnnots(docId) : null;
+    try {
+      shapes.load(saved?.shapes);
+      texts.load(saved?.texts);
+    } catch (err) {
+      console.warn('Saved edits could not be read', err);
+      shapes.load(null);
+      texts.load(null);
+    }
+    if (!restore) {
+      persistAnnots();
+      store.savePdf({ docId, name, bytes: data }).catch(warnStorage);
+    }
     docTabName.textContent = name;
     document.title = `${name} — PDF Studio`;
     app.classList.add('has-doc');
@@ -143,18 +189,20 @@ async function openPdf(data, name) {
       ? 'This PDF is password protected'
       : 'Could not open this PDF';
     toast(msg);
-    await closeDocument();
+    await closeDocument({ forget: !!restore });
   } finally {
     loading.hidden = true;
   }
 }
 
-async function closeDocument() {
+// forget: also drop the copy saved in this browser (the user closed the file)
+async function closeDocument({ forget = false } = {}) {
   state.observer?.disconnect();
   state.observer = null;
   for (const p of state.pages) p.renderTask?.cancel();
   state.pages = [];
   shapes.clear();
+  texts.clear();
   viewer.innerHTML = '';
   if (state.pdf) {
     await state.pdf.destroy().catch(() => {});
@@ -164,6 +212,10 @@ async function closeDocument() {
   state.pdf = null;
   state.loadingTask = null;
   state.currentPage = 0;
+  state.bytes = null;
+  state.docId = null;
+  state.fileName = '';
+  if (forget) await store.clearSaved();
   app.classList.remove('has-doc');
   docTabName.textContent = DEFAULT_TITLE;
   document.title = 'PDF Studio';
@@ -188,6 +240,7 @@ async function buildPages() {
     label.textContent = `${i}`;
     el.append(canvas, label);
     shapes.attachPage(el, i, baseViewport);
+    texts.attachPage(el, i, baseViewport);
     viewer.appendChild(el);
     state.pages.push({ el, canvas, page, baseViewport, renderedScale: 0, renderTask: null });
   }
@@ -211,6 +264,7 @@ function computeScale() {
 }
 
 function layoutPages() {
+  viewer.style.setProperty('--scale', String(state.scale));
   for (const p of state.pages) {
     const w = Math.floor(p.baseViewport.width * state.scale);
     const h = Math.floor(p.baseViewport.height * state.scale);
@@ -271,6 +325,7 @@ function setZoom(zoom) {
   layoutPages();
   scrollToPage(anchor, false);
   rerenderVisible();
+  texts.refresh();
 }
 
 function stepZoom(dir) {
@@ -338,7 +393,9 @@ function bindEvents() {
   // Any inert tool: show its name
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-tool]');
-    if (btn) comingSoon(btn.dataset.tool);
+    if (!btn) return;
+    if (btn.dataset.tool === 'Text') $('.rail-btn[data-rail="Add text box"]').click();
+    else comingSoon(btn.dataset.tool);
   });
 
   // Tool rail: switch the active tool
@@ -348,8 +405,11 @@ function bindEvents() {
     $$('.rail-btn').forEach((b) => b.classList.toggle('active', b === btn));
     const name = btn.dataset.rail;
     shapes.setTool(name);
+    texts.setTool(name === 'Add text box' ? 'Text' : name);
     if (name === 'Rectangle') {
       toast(state.pages.length ? 'Drag on a page to draw a rectangle' : 'Open a PDF, then drag on a page to draw');
+    } else if (name === 'Add text box') {
+      toast(state.pages.length ? 'Click on a page to add text' : 'Open a PDF, then click on a page to add text');
     } else if (name !== 'Select') {
       comingSoon(name);
     }
@@ -372,8 +432,9 @@ function bindEvents() {
     fileInput.value = '';
   });
 
-  $('#closeDocBtn').addEventListener('click', () => closeDocument());
-  $('#homeBtn').addEventListener('click', () => closeDocument());
+  $('#closeDocBtn').addEventListener('click', () => closeDocument({ forget: true }));
+  $('#homeBtn').addEventListener('click', () => closeDocument({ forget: true }));
+  $('#downloadBtn').addEventListener('click', () => downloadPdf());
 
   // Drag and drop anywhere on the document area
   let dragDepth = 0;
@@ -417,7 +478,10 @@ function bindEvents() {
   // Paging
   viewer.addEventListener('scroll', () => {
     shapes.closePopover();
-    requestAnimationFrame(updateCurrentFromScroll);
+    requestAnimationFrame(() => {
+      updateCurrentFromScroll();
+      texts.refresh();
+    });
   });
   $('#prevPage').addEventListener('click', () => scrollToPage(Math.max(1, state.currentPage - 1)));
   $('#nextPage').addEventListener('click', () =>
@@ -440,6 +504,9 @@ function bindEvents() {
     if (mod && e.key.toLowerCase() === 'o') {
       e.preventDefault();
       fileInput.click();
+    } else if (mod && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      downloadPdf();
     } else if (mod && (e.key === '=' || e.key === '+')) {
       e.preventDefault();
       stepZoom(1);
@@ -457,6 +524,59 @@ function bindEvents() {
       if (state.zoom === 'fit' && state.pages.length) setZoom('fit');
     }, 150);
   }).observe(viewer);
+  window.addEventListener('resize', () => texts.refresh());
+}
+
+/* ---------------- Download with changes ---------------- */
+let exporting = false;
+async function downloadPdf() {
+  if (!state.bytes) {
+    toast('Open a PDF first');
+    return;
+  }
+  if (exporting) return;
+  exporting = true;
+  loading.hidden = false;
+  try {
+    const { exportPdf } = await import('./exportPdf.js');
+    const out = await exportPdf(
+      state.bytes,
+      { shapes: shapes.serialize(), texts: texts.serialize() },
+      fetchFont,
+    );
+    const blob = new Blob([out], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${state.fileName.replace(/\.pdf$/i, '') || 'document'}-edited.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    toast('Downloaded PDF with your changes');
+  } catch (err) {
+    console.error(err);
+    toast('Could not create the PDF');
+  } finally {
+    exporting = false;
+    loading.hidden = true;
+  }
+}
+
+/* ---------------- Reopen what was open before ---------------- */
+async function restoreSession() {
+  const params = new URLSearchParams(location.search);
+  if (params.has('sample')) {
+    // ?sample opens a generated test PDF, then drops the flag so a reload restores it
+    params.delete('sample');
+    const qs = params.toString();
+    history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : '') + location.hash);
+    const { makeSamplePdf } = await import('./sample.js');
+    await openPdf(await makeSamplePdf(), 'sample.pdf');
+    return;
+  }
+  const saved = await store.loadPdf();
+  if (saved) await openPdf(saved.bytes, saved.name || 'document.pdf', { docId: saved.docId });
 }
 
 /* ---------------- Init ---------------- */
@@ -466,5 +586,7 @@ if (window.matchMedia('(max-width: 900px)').matches) {
   workspace.classList.remove('panel-open');
   workspace.classList.add('panel-closed');
 }
+installFontFaces();
 bindEvents();
+restoreSession().catch((err) => console.error(err));
 
