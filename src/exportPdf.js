@@ -1,4 +1,4 @@
-// Writes rectangles and text boxes into the PDF with pdf-lib.
+// Writes rectangles, freehand drawings and text boxes into the PDF with pdf-lib.
 // Annotation coordinates are page points at scale 1 measured from the top-left
 // of the page as shown (after /Rotate), the same space pdf.js uses on screen.
 
@@ -32,6 +32,9 @@ function pageMapper(page) {
 export async function exportPdf(bytes, annots, loadFont) {
   const lib = await import('pdf-lib');
   const { PDFDocument, rgb, degrees, pushGraphicsState, popGraphicsState, setCharacterSpacing } = lib;
+  const { moveTo, lineTo, appendBezierCurve, stroke, setLineWidth, setLineCap, setLineJoin, setStrokingRgbColor } = lib;
+  const { LineCapStyle, LineJoinStyle } = lib;
+  const { inkSegments } = await import('./ink.js');
   const fontkit = (await import('@pdf-lib/fontkit')).default;
 
   const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
@@ -74,6 +77,40 @@ export async function exportPdf(bytes, annots, loadFont) {
         opts.borderWidth = s.strokeWidth;
       }
       page.drawRectangle(opts);
+    }
+
+    // Freehand drawings: the same smoothed path as on screen, as vector lines
+    for (const s of annots.ink?.[pageNo] || []) {
+      if (!s.points?.length || !(s.width > 0)) continue;
+      const c = hexToRgb(rgb, s.color);
+      const ops = [
+        pushGraphicsState(),
+        setStrokingRgbColor(c.red, c.green, c.blue),
+        setLineWidth(s.width),
+        setLineCap(LineCapStyle.Round),
+        setLineJoin(LineJoinStyle.Round),
+      ];
+      let cur = [0, 0];
+      for (const [cmd, ...v] of inkSegments(s.points)) {
+        if (cmd === 'M' || cmd === 'L') {
+          cur = map(v[0], v[1]);
+          ops.push(cmd === 'M' ? moveTo(...cur) : lineTo(...cur));
+        } else {
+          // Quadratic to cubic: PDF has no quadratic curve operator
+          const q = map(v[0], v[1]);
+          const end = map(v[2], v[3]);
+          ops.push(
+            appendBezierCurve(
+              cur[0] + (2 / 3) * (q[0] - cur[0]), cur[1] + (2 / 3) * (q[1] - cur[1]),
+              end[0] + (2 / 3) * (q[0] - end[0]), end[1] + (2 / 3) * (q[1] - end[1]),
+              end[0], end[1],
+            ),
+          );
+          cur = end;
+        }
+      }
+      ops.push(stroke(), popGraphicsState());
+      page.pushOperators(...ops);
     }
 
     for (const t of annots.texts?.[pageNo] || []) {

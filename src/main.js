@@ -5,6 +5,7 @@ import { icons } from './icons.js';
 import { panels } from './panels.js';
 import { createShapes } from './shapes.js';
 import { createTexts } from './texts.js';
+import { createInk } from './ink.js';
 import { installFontFaces, fetchFont } from './fonts.js';
 import * as store from './store.js';
 
@@ -27,7 +28,20 @@ const zoomSelect = $('#zoomSelect');
 const docTabName = $('#docTabName');
 
 const shapes = createShapes({ onChange: persistAnnots });
-const texts = createTexts({ onChange: persistAnnots, onSelect: () => shapes.deselect() });
+const texts = createTexts({
+  onChange: persistAnnots,
+  onSelect: () => {
+    shapes.deselect();
+    ink.deselect();
+  },
+});
+const ink = createInk({
+  onChange: persistAnnots,
+  onSelect: () => {
+    shapes.deselect();
+    texts.deselect();
+  },
+});
 
 const DEFAULT_TITLE = 'Welcome to PDF Studio';
 const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
@@ -57,7 +71,7 @@ function warnStorage(err) {
 function persistAnnots() {
   if (!state.docId) return;
   try {
-    store.saveAnnots(state.docId, { shapes: shapes.serialize(), texts: texts.serialize() });
+    store.saveAnnots(state.docId, { shapes: shapes.serialize(), texts: texts.serialize(), ink: ink.serialize() });
   } catch (err) {
     warnStorage(err);
   }
@@ -170,10 +184,12 @@ async function openPdf(data, name, restore = null) {
     try {
       shapes.load(saved?.shapes);
       texts.load(saved?.texts);
+      ink.load(saved?.ink);
     } catch (err) {
       console.warn('Saved edits could not be read', err);
       shapes.load(null);
       texts.load(null);
+      ink.load(null);
     }
     if (!restore) {
       persistAnnots();
@@ -203,6 +219,7 @@ async function closeDocument({ forget = false } = {}) {
   state.pages = [];
   shapes.clear();
   texts.clear();
+  ink.clear();
   viewer.innerHTML = '';
   if (state.pdf) {
     await state.pdf.destroy().catch(() => {});
@@ -240,6 +257,7 @@ async function buildPages() {
     label.textContent = `${i}`;
     el.append(canvas, label);
     shapes.attachPage(el, i, baseViewport);
+    ink.attachPage(el, i, baseViewport);
     texts.attachPage(el, i, baseViewport);
     viewer.appendChild(el);
     state.pages.push({ el, canvas, page, baseViewport, renderedScale: 0, renderTask: null });
@@ -319,6 +337,7 @@ function rerenderVisible() {
 function setZoom(zoom) {
   if (!state.pages.length) return;
   shapes.closePopover();
+  ink.closePopover();
   const anchor = state.currentPage || 1;
   state.zoom = zoom;
   computeScale();
@@ -402,11 +421,19 @@ function bindEvents() {
   $('#rail').addEventListener('click', (e) => {
     const btn = e.target.closest('.rail-btn');
     if (!btn) return;
+    const wasActive = btn.classList.contains('active');
     $$('.rail-btn').forEach((b) => b.classList.toggle('active', b === btn));
     const name = btn.dataset.rail;
     shapes.setTool(name);
     texts.setTool(name === 'Add text box' ? 'Text' : name);
-    if (name === 'Rectangle') {
+    ink.setTool(name);
+    if (name === 'Draw') {
+      // First click: pick the pen and show its color and thickness; another click hides them
+      ink.togglePen(btn, wasActive ? undefined : true);
+      if (!wasActive) {
+        toast(state.pages.length ? 'Draw on a page with the mouse, pen or finger' : 'Open a PDF, then draw on a page');
+      }
+    } else if (name === 'Rectangle') {
       toast(state.pages.length ? 'Drag on a page to draw a rectangle' : 'Open a PDF, then drag on a page to draw');
     } else if (name === 'Add text box') {
       toast(state.pages.length ? 'Click on a page to add text' : 'Open a PDF, then click on a page to add text');
@@ -478,6 +505,7 @@ function bindEvents() {
   // Paging
   viewer.addEventListener('scroll', () => {
     shapes.closePopover();
+    ink.closePopover();
     requestAnimationFrame(() => {
       updateCurrentFromScroll();
       texts.refresh();
@@ -544,7 +572,7 @@ async function downloadPdf() {
     const { exportPdf } = await import('./exportPdf.js');
     const out = await exportPdf(
       state.bytes,
-      { shapes: shapes.serialize(), texts: texts.serialize() },
+      { shapes: shapes.serialize(), texts: texts.serialize(), ink: ink.serialize() },
       fetchFont,
     );
     const blob = new Blob([out], { type: 'application/pdf' });
