@@ -31,6 +31,7 @@ export const icons = {
   comment: svg('<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>'),
   highlight: svg('<path d="M14 4l6 6-9 9H5v-6z"/><path d="M4 21h16"/>'),
   draw: svg('<path d="M3 17c3-6 6-9 9-9s3 3 0 6-3 5 0 5 6-3 9-6"/>'),
+  rect: svg('<rect x="4" y="6" width="16" height="12" rx="1"/>'),
   textbox: svg('<rect x="3" y="3" width="18" height="18" rx="1"/><path d="M8 17l4-10 4 10M9.5 13.5h5"/>'),
   sign: svg('<path d="M4 18c2-1 3-5 5-5s1 4 3 4 2-3 4-3"/><path d="M15 5l4 4-6 6h-4v-4z"/>'),
   convert: svg('<path d="M4 8h13l-3-3M20 16H7l3 3"/>'),

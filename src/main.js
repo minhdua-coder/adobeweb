@@ -3,6 +3,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { icons } from './icons.js';
 import { panels } from './panels.js';
+import { createShapes } from './shapes.js';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -21,6 +22,8 @@ const pageCountEl = $('#pageCount');
 const pageSizeEl = $('#pageSize');
 const zoomSelect = $('#zoomSelect');
 const docTabName = $('#docTabName');
+
+const shapes = createShapes();
 
 const DEFAULT_TITLE = 'Welcome to PDF Studio';
 const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
@@ -151,6 +154,7 @@ async function closeDocument() {
   state.observer = null;
   for (const p of state.pages) p.renderTask?.cancel();
   state.pages = [];
+  shapes.clear();
   viewer.innerHTML = '';
   if (state.pdf) {
     await state.pdf.destroy().catch(() => {});
@@ -183,6 +187,7 @@ async function buildPages() {
     label.className = 'page-label';
     label.textContent = `${i}`;
     el.append(canvas, label);
+    shapes.attachPage(el, i, baseViewport);
     viewer.appendChild(el);
     state.pages.push({ el, canvas, page, baseViewport, renderedScale: 0, renderTask: null });
   }
@@ -259,6 +264,7 @@ function rerenderVisible() {
 /* ---------------- Zoom ---------------- */
 function setZoom(zoom) {
   if (!state.pages.length) return;
+  shapes.closePopover();
   const anchor = state.currentPage || 1;
   state.zoom = zoom;
   computeScale();
@@ -335,12 +341,18 @@ function bindEvents() {
     if (btn) comingSoon(btn.dataset.tool);
   });
 
-  // Tool rail: switch the active tool (no behaviour yet)
+  // Tool rail: switch the active tool
   $('#rail').addEventListener('click', (e) => {
     const btn = e.target.closest('.rail-btn');
     if (!btn) return;
     $$('.rail-btn').forEach((b) => b.classList.toggle('active', b === btn));
-    if (btn.dataset.rail !== 'Select') comingSoon(btn.dataset.rail);
+    const name = btn.dataset.rail;
+    shapes.setTool(name);
+    if (name === 'Rectangle') {
+      toast(state.pages.length ? 'Drag on a page to draw a rectangle' : 'Open a PDF, then drag on a page to draw');
+    } else if (name !== 'Select') {
+      comingSoon(name);
+    }
   });
 
   $('#tabs').addEventListener('click', (e) => {
@@ -403,7 +415,10 @@ function bindEvents() {
   );
 
   // Paging
-  viewer.addEventListener('scroll', () => requestAnimationFrame(updateCurrentFromScroll));
+  viewer.addEventListener('scroll', () => {
+    shapes.closePopover();
+    requestAnimationFrame(updateCurrentFromScroll);
+  });
   $('#prevPage').addEventListener('click', () => scrollToPage(Math.max(1, state.currentPage - 1)));
   $('#nextPage').addEventListener('click', () =>
     scrollToPage(Math.min(state.pages.length, state.currentPage + 1)),
